@@ -5,7 +5,7 @@ function Initialize-Game {
     $cash = 100
     $prodRate = 1
     $prodAmount = 0
-    $upgradeCost = ($cash * 1.1)
+    $upgradeCost = 110
 
     $data = @(
         [PSCustomObject]@{Name = "Cash"; Value = $cash}
@@ -25,11 +25,20 @@ function Update-Currency {
     return $data
 }
 
+function Update-UpgradeCost {
+    param (
+        $data
+    )
+    $data[3].Value *= 1.1
+    return $data
+}
+
 #displaying the main menu
 function Show-MainMenu {
     param (
         $data
     )
+    Write-Host "`e[0J" -NoNewline
     Write-Host "=================================="
     Write-Host "INFINITY"
     Write-Host "=================================="
@@ -39,62 +48,76 @@ function Show-MainMenu {
     foreach ($d in $data) {
         Write-Host "$($d.Name): $($d.Value)"
     }
+    
 
-    Write-Host "Select an action: "
-    Write-Host ("{0,-4} {1,12}" -f "1.", "Generate 1 coin")
-    Write-Host ("{0,-4} {1,12}" -f "2.", "Buy an upgrade")
-    Write-Host ("{0,-4} {1,12}" -f "3.", "Quit")
-    Write-Host ""
-
-    $choice = Read-Host "What would you like to do?"
-    return $choice
+    $rows = @(
+        [PSCustomObject]@{Name = "Select an action:"; Value = ""}
+        [PSCustomObject]@{Name = "1."; Value = "Generate one coin"}
+        [PSCustomobject]@{Name = "2."; Value = "Buy an upgrade"}
+        [PSCustomObject]@{Name = "3."; Value = "Quit"}
+    )
+    foreach ($r in $rows){
+        Write-Host $r.Name $r.Value
+    }
 }
 
 function Invoke-MenuOption {
     param (
+        $choice,
         $data
     )
 
-    $running = $true
+    switch ($choice) {
+        "1" {
+            $data[0].Value += 1
+        }
 
-    while ($running -eq $true) {
-
-        Update-Currency -data $data
-
-        $choice = Show-MainMenu -data $data
-
-        switch ($choice) {
-            "1" {
-                $data[0].Value += 1
+        "2" {
+            if ($data[0].Value -ge $data[3].Value) {
+                $data[0].Value -= $data[3].Value
+                $data[2].Value += 1
+                Update-UpgradeCost -data $data
             }
-
-            "2" {
-                if ($data[0].Value -ge $data[3].Value) {
-                    $data[0].Value -= $data[3].Value
-                    $data[2].Value += 1
-                    Write-Host "Bought!" -ForegroundColor Green
-                }
-                else {
-                    Write-Host "Not enough money!"
-                }
-
-                Read-Host "Press enter to return to the main menu"
-            }
-
-            "3" {
-                $running = $false
-                return
-            }
-
-            default {
-                Write-Host "Invalid Option"
-                Read-Host "Press enter to return to the main menu"
+            else {
+                Write-Host "Not enough money!"
             }
         }
 
-        Clear-Host
+        "3" {
+            return $false
+        }
+
+        default {
+            Write-Host "Invalid option!"
+        }
     }
+
+    return $true
 }
 
+#main game loop
 $data = Initialize-Game
-Invoke-MenuOption -data $data
+$running = $true
+$lastUpdate = [datetime]::UtcNow
+
+[Console]::SetCursorPosition(0, 0)
+Show-MainMenu -data $data
+
+while ($running) {
+
+    #update currency every second
+    if (([datetime]::UtcNow - $lastUpdate).TotalSeconds -ge 1) {
+        Update-Currency -data $data
+        $lastUpdate = $lastUpdate.AddSeconds(1)
+        [Console]::SetCursorPosition(0, 0)
+        Show-MainMenu -data $data
+    }
+
+    if ([Console]::KeyAvailable) {
+        $choice = [System.Console]::ReadKey($true).KeyChar.ToString()
+        $running = Invoke-MenuOption -data $data -choice $choice
+        [Console]::SetCursorPosition(0, 0)
+        Show-MainMenu -data $data
+    }
+    Start-Sleep -Milliseconds 50
+}
